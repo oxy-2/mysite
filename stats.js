@@ -229,8 +229,8 @@ async function loadLive() {
 
 const $id = id => document.getElementById(id);
 
-const PALETTE_LIGHT = ['#111111', '#ff2e2e', '#777777', '#b3b3b3', '#d9d9d9', '#555555', '#ececec'];
-const PALETTE_DARK = ['#f5f5fa', '#ff2e2e', '#9a9aa8', '#5c5c68', '#3a3a44', '#c8c8d4', '#2a2a32'];
+const PALETTE_LIGHT = ['#22211d', '#bc5a38', '#8a8578', '#b9b3a6', '#d6d0c2', '#55534a', '#e7e2d7'];
+const PALETTE_DARK = ['#ede8dd', '#d98868', '#8e887b', '#5c564a', '#3a362e', '#b9b3a6', '#2b2925'];
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const palette = () => (isDark() ? PALETTE_DARK : PALETTE_LIGHT);
 
@@ -306,14 +306,14 @@ function drawDonut(canvasId, legendId, items) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = isDark() ? '#f5f5fa' : '#111111';
+  ctx.fillStyle = isDark() ? '#ede8dd' : '#22211d';
   const label = fmtHours(total);
   // tiny hole on phone cards — keep type well under the inner ring
   const fontPx = Math.max(9, Math.min(chartFont(16), inner * 0.22));
   ctx.font = `700 ${fontPx}px "Space Grotesk", sans-serif`;
   ctx.fillText(label, cx, cy - 4);
   ctx.font = `${Math.max(7, Math.round(fontPx * 0.5))}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = isDark() ? '#8b8b9a' : '#6a6a6a';
+  ctx.fillStyle = isDark() ? '#8e887b' : '#7c786b';
   ctx.fillText('total', cx, cy + fontPx * 0.7);
 
   if (legend) {
@@ -345,25 +345,25 @@ function drawGauge() {
 
   ctx.lineWidth = 13;
   ctx.lineCap = 'butt';
-  ctx.strokeStyle = isDark() ? '#2a2a32' : '#e5e5e5';
+  ctx.strokeStyle = isDark() ? '#35322b' : '#ded9cc';
   ctx.beginPath();
   ctx.arc(cx, cy, r, Math.PI, 2 * Math.PI);
   ctx.stroke();
 
   if (ht.todaySeconds > 0) {
     const over = ht.todaySeconds >= goal;
-    ctx.strokeStyle = over ? '#ff2e2e' : (isDark() ? '#f5f5fa' : '#111111');
+    ctx.strokeStyle = over ? '#bc5a38' : (isDark() ? '#ede8dd' : '#22211d');
     ctx.beginPath();
     ctx.arc(cx, cy, r, Math.PI, Math.PI + pct * Math.PI);
     ctx.stroke();
   }
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = isDark() ? '#f5f5fa' : '#111111';
+  ctx.fillStyle = isDark() ? '#ede8dd' : '#22211d';
   ctx.font = '700 26px "Space Grotesk", sans-serif';
   ctx.fillText(fmtHours(ht.todaySeconds), cx, cy - 26);
   ctx.font = '9px "JetBrains Mono", monospace';
-  ctx.fillStyle = isDark() ? '#a9a9b8' : '#888888';
+  ctx.fillStyle = isDark() ? '#b9b3a6' : '#7c786b';
   ctx.fillText(`goal ${fmtHours(goal)} · ${Math.round((ht.todaySeconds / Math.max(goal, 1)) * 100)}%`, cx, cy - 8);
 
   const cap = $id('gauge-caption');
@@ -412,9 +412,9 @@ function drawWeekly() {
   for (let g = 0; g <= niceMax; g++) {
       if (niceMax > 6 && g % 2 !== 0 && g !== niceMax) continue;
       const y = padT + plotH - (g / niceMax) * plotH;
-      ctx.strokeStyle = isDark() ? '#232330' : '#efefef';
+      ctx.strokeStyle = isDark() ? '#2b2925' : '#e7e2d7';
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
-      ctx.fillStyle = isDark() ? '#71717f' : '#999999';
+      ctx.fillStyle = isDark() ? '#8e887b' : '#8a8578';
       ctx.fillText(`${g}h`, padL - 5, y);
   }
 
@@ -435,7 +435,7 @@ function drawWeekly() {
     });
 
     if (series.length <= 8 || wi % Math.max(1, Math.ceil(series.length / (window.innerWidth < 720 ? 5 : 10))) === 0) {
-      ctx.fillStyle = isDark() ? '#8b8b9a' : '#6a6a6a';
+      ctx.fillStyle = isDark() ? '#8e887b' : '#7c786b';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(s.week.slice(5).replace('-', '/'), padL + wi * bw + bw / 2, H - 6);
@@ -478,7 +478,7 @@ function drawRhythm() {
   for (let d = 0; d < rows; d++) {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = isDark() ? '#71717f' : '#999999';
+    ctx.fillStyle = isDark() ? '#8e887b' : '#8a8578';
     ctx.fillText(days[d], gutL - 6, gutT + d * ch + ch / 2);
 
     for (let hr = 0; hr < cols; hr++) {
@@ -487,13 +487,13 @@ function drawRhythm() {
       // quadratic falloff so quiet hours still show a whisper of ink
       const a = t === 0 ? 0 : 0.06 + Math.pow(t, 0.6) * 0.94;
       ctx.fillStyle = a === 0
-        ? (isDark() ? '#1a1a21' : '#f4f4f4')
-        : (isDark() ? `rgba(245,245,250,${(a * 0.95).toFixed(3)})` : `rgba(17,17,17,${(a * 0.92).toFixed(3)})`);
+        ? (isDark() ? '#24221e' : '#efebe1')
+        : (isDark() ? `rgba(237,232,221,${(a * 0.95).toFixed(3)})` : `rgba(34,33,29,${(a * 0.92).toFixed(3)})`);
       ctx.fillRect(gutL + hr * cw + 1, gutT + d * ch + 1, cw - 2, ch - 2);
     }
   }
 
-  ctx.fillStyle = isDark() ? '#71717f' : '#999999';
+  ctx.fillStyle = isDark() ? '#8e887b' : '#8a8578';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   for (let hr = 0; hr < cols; hr += 3) {

@@ -12,12 +12,17 @@ const applyTheme = (theme) => {
 
 const state = {
   theme: localStorage.getItem('oxy_theme') || 'light',
-  bgBaseOpacity: parseFloat(localStorage.getItem('oxy_bg_base')) || 0.22,
-  bgHoverOpacity: parseFloat(localStorage.getItem('oxy_bg_hover')) || 0.85,
-  bgSpacing: parseInt(localStorage.getItem('oxy_bg_spacing'), 10) || 24
+  bgBaseOpacity: parseFloat(localStorage.getItem('oxy_bg_base')) || 0.06,
+  bgHoverOpacity: parseFloat(localStorage.getItem('oxy_bg_hover')) || 0.35,
+  bgSpacing: parseInt(localStorage.getItem('oxy_bg_spacing'), 10) || 30
 };
 
 applyTheme(state.theme);
+
+/* canvases cant read hex css vars, so the theme hands them an rgb() triple */
+const canvasInk = () =>
+  getComputedStyle(document.documentElement).getPropertyValue('--canvas-ink')
+    .trim().replace(/['"]/g, '') || '34, 33, 29';
 
 /* bridges: other sections replace these with real implementations */
 let updateBgConfig = () => { };
@@ -63,8 +68,6 @@ let toggleSettings = () => { };
   setTimeout(() => { isLoaded = true; }, 600);
 
   // canvas cant use css vars so it asks the html tag which theme is active each frame
-  const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-
   function render() {
     // stop drawing once the loader is fully hidden
     if (overlay.classList.contains('hidden')) return;
@@ -87,18 +90,22 @@ let toggleSettings = () => { };
       }
     }
 
-    // draw tailing dots, deeper dots grow larger and more opaque for that sweep feel
-    const rgb = isDark() ? '255, 255, 255' : '17, 17, 17';
+    // trailing hairlines instead of dots, same diagonal sweep
+    const rgb = canvasInk();
+    ctx.lineWidth = 1;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const distToFront = waveFront - (c + r);
         if (distToFront >= 0) {
-          const radius = Math.min(6, Math.max(1, distToFront * 0.8));
-          const opacity = Math.min(0.95, Math.max(0.15, 1 - distToFront * 0.05));
+          const len = Math.min(16, Math.max(2, distToFront * 2));
+          const opacity = Math.min(0.8, Math.max(0.08, 1 - distToFront * 0.05));
+          const x = c * SPACING;
+          const y = r * SPACING;
           ctx.beginPath();
-          ctx.arc(c * SPACING, r * SPACING, radius, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${rgb}, ${opacity.toFixed(2)})`;
-          ctx.fill();
+          ctx.moveTo(x - len / 2, y + len / 2);
+          ctx.lineTo(x + len / 2, y - len / 2);
+          ctx.strokeStyle = `rgba(${rgb}, ${opacity.toFixed(2)})`;
+          ctx.stroke();
         }
       }
     }
@@ -116,15 +123,13 @@ let toggleSettings = () => { };
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
-  const BASE_RADIUS = 1.3;
-  const MAX_RADIUS = 5.0;
-  const INFLUENCE_DIST = 160;
+  const BASE_RADIUS = 1.0;
+  const MAX_RADIUS = 2.6;
+  const INFLUENCE_DIST = 140;
 
   let width = 0, height = 0, cols = 0, rows = 0;
   let dots = [];
   const mouse = { x: -1000, y: -1000 };
-
-  const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 
   // build the flat dot list once, redraw is what animates, each dot has a random phase so the pulse feels alive
   function resize() {
@@ -151,13 +156,10 @@ let toggleSettings = () => { };
     mouse.y = e.clientY;
   });
 
-  let time = 0;
-
   function render() {
     ctx.clearRect(0, 0, width, height);
-    time += 0.02;
 
-    const rgb = isDark() ? '255, 255, 255' : '17, 17, 17';
+    const rgb = canvasInk();
 
     for (let i = 0; i < dots.length; i++) {
       const dot = dots[i];
@@ -173,8 +175,6 @@ let toggleSettings = () => { };
         proximityFactor = 1 - dist / INFLUENCE_DIST;
         targetR = BASE_RADIUS + (MAX_RADIUS - BASE_RADIUS) * proximityFactor * proximityFactor;
       }
-      // soft ambient pulse so the grid stays alive
-      targetR += Math.sin(dot.phase + time) * 0.2;
       dot.radius += (targetR - dot.radius) * 0.15;
 
       // opacity blends between the base setting and the hover setting
@@ -197,7 +197,7 @@ let toggleSettings = () => { };
   render();
 })();
 
-/* 3d draggable dot matrix, now with all the shapes: heart, icosahedron, cube */
+/* 3d draggable wireframes, heart / icosahedron / cube drawn as lines not dots */
 (function init3DShapes() {
   const canvas = $('#cad-3d-canvas');
   const coordsEl = $('#cad-coords');
@@ -209,26 +209,30 @@ let toggleSettings = () => { };
 
   const modes = ['heart', 'icosahedron', 'cube'];
   let modeIndex = 0;
-  let vertices = [];
+  let paths = [];
+  let pathWeight = 1;
+  let rotationLimit = Infinity;
+  let spinDir = 1;
 
-  const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-
-  /* the shape factories, heart is the classic one, the rest borrowed from oxygenated tabs */
+  /* every mode returns polylines in 3d, the renderer projects and strokes them */
   function generateGeometry() {
-    vertices = [];
+    paths = [];
+    pathWeight = 1;
+    rotationLimit = Infinity;
     const mode = modes[modeIndex];
 
     if (mode === 'heart') {
-      const thicknesses = [-12, 0, 12];
-      thicknesses.forEach(zOffset => {
-        for (let angle = 0; angle < Math.PI * 2; angle += 0.12) {
-          const x = 16 * Math.pow(Math.sin(angle), 3);
-          const y = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle));
-          for (let ring = 0.9; ring <= 1.1; ring += 0.1) {
-            vertices.push({ x: x * 4.5 * ring, y: y * 4.5 * ring, z: zOffset });
-          }
-        }
-      });
+      // one clean contour, the old dot version stacked rings and the lines made that look messy
+      const line = [];
+      for (let angle = 0; angle <= Math.PI * 2 + 0.001; angle += 0.04) {
+        const x = 16 * Math.pow(Math.sin(angle), 3);
+        const y = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle));
+        line.push({ x: x * 5, y: y * 5, z: 0 });
+      }
+      paths.push(line);
+      pathWeight = 1.35;
+      // flat shape, so cap the turn or it goes edge-on and reads as a sliver
+      rotationLimit = 0.75;
     } else if (mode === 'icosahedron') {
       const phi = (1 + Math.sqrt(5)) / 2;
       const raw = [
@@ -236,31 +240,28 @@ let toggleSettings = () => { };
         [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
         [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]
       ];
-      raw.forEach(v => {
-        vertices.push({ x: v[0] * 32, y: v[1] * 32, z: v[2] * 32 });
-      });
-      // dots along the edges for that wireframe feel, two corners are neighbors if their 3d distance is small
+      // two corners share an edge when their 3d distance is small
       for (let i = 0; i < raw.length; i++) {
         for (let j = i + 1; j < raw.length; j++) {
           const dist = Math.hypot(raw[i][0] - raw[j][0], raw[i][1] - raw[j][1], raw[i][2] - raw[j][2]);
           if (dist < 2.3) {
-            for (let t = 0.2; t < 1; t += 0.2) {
-              vertices.push({
-                x: (raw[i][0] + (raw[j][0] - raw[i][0]) * t) * 32,
-                y: (raw[i][1] + (raw[j][1] - raw[i][1]) * t) * 32,
-                z: (raw[i][2] + (raw[j][2] - raw[i][2]) * t) * 32
-              });
-            }
+            paths.push([
+              { x: raw[i][0] * 32, y: raw[i][1] * 32, z: raw[i][2] * 32 },
+              { x: raw[j][0] * 32, y: raw[j][1] * 32, z: raw[j][2] * 32 }
+            ]);
           }
         }
       }
-    } else { // cube, only surface points cuz the inside stays empty
-      for (let x = -1; x <= 1; x += 0.5) {
-        for (let y = -1; y <= 1; y += 0.5) {
-          for (let z = -1; z <= 1; z += 0.5) {
-            if (Math.abs(x) === 1 || Math.abs(y) === 1 || Math.abs(z) === 1) {
-              vertices.push({ x: x * 40, y: y * 40, z: z * 40 });
-            }
+    } else { // cube, just the twelve edges
+      const s = 44;
+      const corners = [];
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) corners.push([x * s, y * s, z * s]);
+      for (let i = 0; i < corners.length; i++) {
+        for (let j = i + 1; j < corners.length; j++) {
+          const a = corners[i], b = corners[j];
+          const changed = (a[0] !== b[0]) + (a[1] !== b[1]) + (a[2] !== b[2]);
+          if (changed === 1) {
+            paths.push([{ x: a[0], y: a[1], z: a[2] }, { x: b[0], y: b[1], z: b[2] }]);
           }
         }
       }
@@ -277,6 +278,9 @@ let toggleSettings = () => { };
   let isDragging = false;
   let lastX = 0, lastY = 0;
 
+  // flat shapes get a capped turn, 3d ones can spin all the way round
+  const clampRot = (v) => Math.max(-rotationLimit, Math.min(rotationLimit, v));
+
   const viewport = canvas.parentElement;
 
   viewport.addEventListener('mousedown', (e) => {
@@ -290,8 +294,8 @@ let toggleSettings = () => { };
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
 
-    targetRotY += dx * 0.01;
-    targetRotX += dy * 0.01;
+    targetRotY = clampRot(targetRotY + dx * 0.01);
+    targetRotX = clampRot(targetRotX + dy * 0.01);
 
     lastX = e.clientX;
     lastY = e.clientY;
@@ -299,18 +303,45 @@ let toggleSettings = () => { };
 
   window.addEventListener('mouseup', () => { isDragging = false; });
 
+  // touch: horizontal drags rotate, vertical drags still scroll the page (viewport is touch-action: pan-y)
+  viewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    isDragging = true;
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+  }, { passive: true });
+
+  viewport.addEventListener('touchmove', (e) => {
+    if (!isDragging || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - lastX;
+    const dy = e.touches[0].clientY - lastY;
+    targetRotY = clampRot(targetRotY + dx * 0.01);
+    targetRotX = clampRot(targetRotX + dy * 0.01);
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+  }, { passive: true });
+
+  viewport.addEventListener('touchend', () => { isDragging = false; });
+
   // shape cycling: heart → icosahedron → cube → loop
   if (modeBtn) {
     modeBtn.addEventListener('click', () => {
       modeIndex = (modeIndex + 1) % modes.length;
       modeBtn.textContent = modes[modeIndex];
       generateGeometry();
+      targetRotY = clampRot(targetRotY);
+      targetRotX = clampRot(targetRotX);
     });
   }
 
   function render3D() {
     if (!isDragging) {
-      targetRotY += 0.006;
+      targetRotY += 0.006 * spinDir;
+      // the flat heart sways back and forth at its cap instead of turning edge-on
+      if (Math.abs(targetRotY) > rotationLimit) {
+        targetRotY = Math.sign(targetRotY) * rotationLimit;
+        spinDir *= -1;
+      }
     }
 
     rotX += (targetRotX - rotX) * 0.1;
@@ -328,28 +359,35 @@ let toggleSettings = () => { };
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-    const rgb = isDark() ? '255, 255, 255' : '17, 17, 17';
+    const rgb = canvasInk();
 
-    for (let i = 0; i < vertices.length; i++) {
-      const v = vertices[i];
-
-      let x1 = v.x * cosY - v.z * sinY;
-      let z1 = v.x * sinY + v.z * cosY;
-
-      let y2 = v.y * cosX - z1 * sinX;
-      let z2 = v.y * sinX + z1 * cosX;
-
-      const scale = fov / (fov + z2 + 200);
-      const px = cx + x1 * scale;
-      const py = cy + y2 * scale;
-
-      const radius = Math.max(1, 2.2 * scale);
-      const alpha = Math.min(0.9, Math.max(0.2, (scale - 0.4) * 1.8));
+    for (let i = 0; i < paths.length; i++) {
+      const line = paths[i];
+      let depth = 0;
 
       ctx.beginPath();
-      ctx.arc(px, py, radius, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(2)})`;
-      ctx.fill();
+      for (let j = 0; j < line.length; j++) {
+        const v = line[j];
+
+        const x1 = v.x * cosY - v.z * sinY;
+        const z1 = v.x * sinY + v.z * cosY;
+        const y2 = v.y * cosX - z1 * sinX;
+        const z2 = v.y * sinX + z1 * cosX;
+
+        const scale = fov / (fov + z2 + 200);
+        const px = cx + x1 * scale;
+        const py = cy + y2 * scale;
+        depth += scale;
+
+        if (j === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+
+      // nearer outlines sit heavier, far ones fade back into the paper
+      const alpha = Math.min(0.85, Math.max(0.2, (depth / line.length - 0.4) * 1.8 * pathWeight));
+      ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = pathWeight;
+      ctx.stroke();
     }
 
     requestAnimationFrame(render3D);
